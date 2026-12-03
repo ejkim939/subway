@@ -6,6 +6,8 @@ import streamlit as st
 
 인증키 = st.secrets["seoulkey"]
 
+README_URL = "https://raw.githubusercontent.com/ejkim939/subway/main/README.md"
+
 plt.rcParams["font.family"] = "NanumGothic"
 plt.rcParams["axes.unicode_minus"] = False
 
@@ -65,15 +67,37 @@ st.markdown(
             padding: 14px 18px;
             box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
         }
+        div.stButton > button {
+            color: red !important;
+        }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
+
+@st.cache_data(ttl=300)
+def fetch_github_readme(url: str) -> str:
+    response = requests.get(url, timeout=15)
+    response.raise_for_status()
+    response.encoding = "utf-8"
+    return response.text
+
+
+if "show_readme" not in st.session_state:
+    st.session_state.show_readme = False
+
 with st.sidebar:
+    # 사이드바 맨 위쪽 [프로젝트 설명서 보기] 버튼
+    if st.button("[프로젝트 설명서 보기]", use_container_width=True):
+        st.session_state.show_readme = True
+
+    st.divider()
+
     menu = st.radio(
         "분석 메뉴 선택",
         ("(1) 역명 호선명 승하차", "(2) 시간대별 총승객수"),
+        on_change=lambda: st.session_state.update({"show_readme": False}),
     )
     if menu == "(1) 역명 호선명 승하차":
         selected_date = st.date_input("사용일자", value=None)
@@ -87,21 +111,26 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-with st.expander("프로젝트 설명서 보기 (클릭해 보세요)"):
-    st.markdown(
-        """
-- 본 프로젝트는 서울 열린데이터광장 Open API를 활용하여 서울시 지하철 이용 현황을 분석하고 시각화하는 웹 애플리케이션입니다.
-- **(1) 역명 호선명 승하차**: 선택한 사용일자(`CardSubwayStatsNew`) 기준으로 역·노선별 승차 및 하차 인원 데이터를 수집합니다.
-- 수집된 데이터의 행 수, 결측치, 중복 행 여부를 점검하고, 총승객수(승차 + 하차)의 최대·최소·평균 통계를 산출합니다.
-- 역명 기준 총승객수 상위 3개 역 순위를 정리하며, 역명(호선명) 기준 상위 10개 항목의 총승객수 막대그래프와 승·하차 추이 선그래프를 함께 제공합니다.
-- **(2) 시간대별 총승객수**: 입력한 사용년월(`CardSubwayTime`) 데이터를 조회한 뒤, 해당 월에 존재하는 역명을 선택하여 시간대별 이용 패턴을 분석합니다.
-- 오전 5시부터 오후 11시(05시~23시)까지 각 시간대의 승차 및 하차 인원을 합산해 시간대별 총승객수를 계산합니다.
-- 막대그래프 위에 시간대별 승객 수를 표기하여 출퇴근 및 특정 시간대 혼잡도를 직관적으로 비교할 수 있도록 구성했습니다.
-- 사이드바에서 분석 유형과 조회 조건을 선택하면 메인 화면에 선택 정보와 분석 결과가 즉시 반영됩니다.
-- API 응답에 해당 일자·년월의 데이터가 없거나 인증키가 누락된 경우 안내 메시지를 통해 안전한 재입력을 지원합니다.
-"""
-    )
-    st.error('README.md 파일에서 더 자세한 설명서를 볼 수 있습니다. (우측 상단의 깃허브 아이콘 클릭)')
+st.divider()
+
+# [프로젝트 설명서 보기] 클릭 시 GitHub의 README.md 표시
+if st.session_state.show_readme:
+    col_title, col_btn = st.columns([5, 1])
+    with col_title:
+        st.subheader("📄 프로젝트 설명서 (README.md)")
+    with col_btn:
+        if st.button("설명서 닫기", use_container_width=True):
+            st.session_state.show_readme = False
+            st.rerun()
+
+    st.divider()
+    try:
+        readme_content = fetch_github_readme(README_URL)
+        st.markdown(readme_content)
+    except Exception as e:
+        st.error(f"GitHub에서 README.md 파일을 불러오지 못했습니다: {e}")
+    st.stop()
+
 
 if menu == "(1) 역명 호선명 승하차":
     if selected_date is not None:
@@ -118,7 +147,6 @@ else:
     )
     st.subheader(f"사용 년월: {formatted_ym}")
 
-st.divider()
 
 if not 인증키:
     st.error("환경변수 `seoulkey`가 설정되어 있지 않습니다. `.env` 파일을 확인해주세요.")
